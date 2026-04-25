@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>SnortIDS · Advanced SOC Dashboard</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"/>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet"/>
+<link rel="stylesheet" href="/static/css/main.css"/>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.7.2/socket.io.js"></script>
+</head>
+<body>
+
+<!-- ══════════════════ SIDEBAR ══════════════════ -->
+<aside class="sidebar" id="sidebar">
+  <div class="brand">
+    <div class="brand-logo">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
+        <path d="M12 2L21 7V17L12 22L3 17V7L12 2Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>
+        <circle cx="12" cy="12" r="3.5" fill="currentColor" opacity=".25"/>
+        <circle cx="12" cy="12" r="1.5" fill="currentColor"/>
+        <path d="M12 5V8.5M12 15.5V19M5 12H8.5M15.5 12H19" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
+      </svg>
+    </div>
+    <div>
+      <div class="brand-name">SnortSOC</div>
+      <div class="brand-sub">Advanced IDS</div>
+    </div>
+  </div>
+
+  <nav>
+    <div class="nav-section">MONITOR</div>
+    <a class="nav-link active" data-page="dashboard" onclick="nav('dashboard')">
+      <svg width="15" height="15" viewBox="0 0 15 15" fill="none"><rect x="1" y="1" width="5.5" height="5.5" rx="1.2" stroke="currentColor" stroke-width="1.3"/><rect x="8.5" y="1" width="5.5" height="5.5" rx="1.2" stroke="currentColor" stroke-width="1.3"/><rect x="1" y="8.5" width="5.5" height="5.5" rx="1.2" stroke="currentColor" stroke-width="1.3"/><rect x="8.5" y="8.5" width="5.5" height="5.5" rx="1.2" stroke="currentColor" stroke-width="1.3"/></svg>
+      Dashboard
+    </a>
+    <a class="nav-link" data-page="alerts" onclick="nav('alerts')">
+      <svg width="15" height="15" viewBox="0 0 15 15" fill="none"><path d="M7.5 1.5L13.5 5V10L7.5 13.5L1.5 10V5L7.5 1.5Z" stroke="currentColor" stroke-width="1.3"/><path d="M7.5 6V8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><circle cx="7.5" cy="10.5" r=".75" fill="currentColor"/></svg>
+      Search & Alerts
+      <span class="nav-count" id="nav-count">0</span>
+    </a>
+    <a class="nav-link" data-page="anomalies" onclick="nav('anomalies')">
+      <svg width="15" height="15" viewBox="0 0 15 15" fill="none"><path d="M1.5 11L4.5 7.5L7 9.5L10.5 5L13.5 6.5" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/><circle cx="10.5" cy="5" r="1.5" fill="currentColor"/></svg>
+      ML Anomalies
+      <span class="nav-count anomaly-count" id="nav-count-anomalies">0</span>
+    </a>
+  </nav>
+
+  <div class="sidebar-foot">
+    <div class="engine-row">
+      <div class="pulse-dot on" id="pulse-dot"></div>
+      <span id="engine-label">Connected</span>
+    </div>
+  </div>
+</aside>
+
+<!-- ══════════════════ MAIN ══════════════════ -->
+<div class="layout">
+  <header class="topbar">
+    <div class="topbar-l">
+      <button class="menu-btn" onclick="toggleSidebar()">
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M2 4H14M2 8H14M2 12H14" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+      </button>
+      <span class="page-label" id="page-label">SOC Dashboard</span>
+    </div>
+    <div class="topbar-r">
+      <button class="btn btn-test" onclick="simulateAttack()" title="Simulate Attack">
+        Inject Traffic
+      </button>
+      <button class="btn btn-ghost" onclick="clearData()">Clear Local</button>
+    </div>
+  </header>
+
+  <main class="main">
+
+    <!-- ══ PAGE: DASHBOARD ══ -->
+    <section class="page active" id="page-dashboard">
+      <div class="metric-row">
+        <div class="metric-card" data-color="blue">
+          <div class="metric-top"><span class="metric-label">Total Alerts</span></div>
+          <div class="metric-val" id="m-alerts">0</div>
+        </div>
+        <div class="metric-card" data-color="red">
+          <div class="metric-top"><span class="metric-label">Critical Alerts</span></div>
+          <div class="metric-val danger" id="m-crit">0</div>
+        </div>
+        <div class="metric-card" data-color="purple">
+          <div class="metric-top"><span class="metric-label">ML Anomalies</span></div>
+          <div class="metric-val" id="m-anomalies" style="color:var(--purple)">0</div>
+        </div>
+        <div class="metric-card" data-color="green">
+          <div class="metric-top"><span class="metric-label">System Status</span><span class="live-tag" id="sys-status-text" style="color:var(--green)">● Snort Live</span></div>
+          <div class="metric-val" id="m-eps" style="color:var(--green)">0.0</div>
+          <div style="font-size:10px; color:var(--text3); font-family:var(--mono);">Alerts / sec</div>
+        </div>
+      </div>
+
+      <div class="dash-grid">
+        <div class="card span-2">
+          <div class="card-hd">
+            <span class="card-title">Live Attack Timeline</span>
+            <div style="display:flex;gap:5px;">
+              <button class="btn btn-sm btn-ghost" onclick="replayTimeline()">▶ Replay Timeline</button>
+            </div>
+          </div>
+          <div class="chart-box" style="height:220px"><canvas id="timelineChart"></canvas></div>
+        </div>
+      </div>
+
+      <div class="dash-grid-b">
+        <div class="card span-2">
+          <div class="card-hd">
+            <span class="card-title">Recent Event Stream</span>
+          </div>
+          <table class="tbl">
+            <thead><tr><th>Severity</th><th>Time</th><th>Signature</th><th>Source</th><th>Dest</th></tr></thead>
+            <tbody id="dash-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ══ PAGE: ALERTS SEARCH ══ -->
+    <section class="page" id="page-alerts">
+      <div class="filter-bar">
+        <!-- Splunk style search input -->
+        <input id="f-search" type="text" placeholder='Search events (e.g. severity="CRITICAL" AND src_ip="10.0.")' oninput="filterAlerts()" style="flex:1;font-family:var(--mono)"/>
+      </div>
+      <div class="card" style="padding:0; margin-top:10px;">
+        <table class="tbl full">
+          <thead><tr><th>Time</th><th>Sev</th><th>Signature</th><th>Message</th><th>Source</th><th>Target</th></tr></thead>
+          <tbody id="alerts-tbody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- ══ PAGE: ML ANOMALIES ══ -->
+    <section class="page" id="page-anomalies">
+      <div class="card span-2">
+        <div class="card-hd">
+          <span class="card-title">IsolationForest Outliers</span>
+          <span class="live-tag">Powered by scikit-learn</span>
+        </div>
+        <table class="tbl full">
+          <thead><tr><th>Time</th><th>Source IP</th><th>Anomaly Score</th><th>Explainability / Reason</th></tr></thead>
+          <tbody id="anomaly-tbody"></tbody>
+        </table>
+      </div>
+    </section>
+
+  </main>
+</div>
+
+<!-- Alert Detail Modal -->
+<div class="overlay" id="modal-alert" onclick="closeModal('modal-alert')">
+  <div class="modal modal-lg" onclick="event.stopPropagation()">
+    <div class="modal-hd">
+      <span class="modal-title">Event Detail</span>
+      <button class="modal-close" onclick="closeModal('modal-alert')">✕</button>
+    </div>
+    <div class="modal-body" id="alert-detail-body"></div>
+  </div>
+</div>
+
+<script src="/static/js/app.js"></script>
+</body>
+</html>
